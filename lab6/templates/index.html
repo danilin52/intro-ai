@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Flask LLM Chat — лабораторная работа № 6</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo.png') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="app">
+        <header class="topbar">
+            <div class="brand">
+                <img class="brand-logo" src="{{ url_for('static', filename='logo.png') }}" alt="Логотип Flask LLM Chat" width="48" height="48">
+                <div class="brand-text">
+                    <h1>Flask LLM Chat</h1>
+                    <p>Интеллектуальный помощник · лабораторная работа № 6</p>
+                </div>
+            </div>
+            <div class="status {{ 'online' if llm_available else 'offline' }}" id="llm-status" title="Ollama: {{ ollama_url }}">
+                <span class="status-dot" aria-hidden="true"></span>
+                <span id="status-text">{{ 'Ollama на связи' if llm_available else 'Ollama недоступна' }}</span>
+                <span class="model-chip" id="model-chip">{{ llm_model }}</span>
+            </div>
+        </header>
+
+        <div class="toolbar">
+            <div class="toolbar-info">
+                <span class="toolbar-title">Диалог</span>
+                <span class="counter" id="history-count">{% if chat_history %}сообщений: {{ chat_history|length * 2 }}{% else %}нет сообщений{% endif %}</span>
+            </div>
+            <button type="button" class="ghost-btn" id="clear-btn" {% if not chat_history %}disabled{% endif %}>
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 6h18"></path>
+                    <path d="M8 6V4h8v2"></path>
+                    <path d="M19 6l-1 14H6L5 6"></path>
+                    <path d="M10 11v6M14 11v6"></path>
+                </svg>
+                Очистить историю
+            </button>
+        </div>
+
+        <main class="chat-area" id="chat-messages" aria-live="polite">
+            <div class="empty-state" id="empty-state" {% if chat_history %}hidden{% endif %}>
+                <div class="empty-icon">
+                    <img src="{{ url_for('static', filename='logo.png') }}" alt="">
+                </div>
+                <h2>Чем помочь?</h2>
+                <p>Задайте вопрос ассистенту — например, о тарифах домашнего интернета. Каждый ответ сохраняется в базе данных SQLite через SQLAlchemy.</p>
+                <div class="suggestions">
+                    <button type="button" class="suggestion" data-prompt="Какие тарифы домашнего интернета есть?">Какие тарифы домашнего интернета есть?</button>
+                    <button type="button" class="suggestion" data-prompt="Чем отличается игровой тариф от гигабитного?">Чем отличается игровой тариф от гигабитного?</button>
+                    <button type="button" class="suggestion" data-prompt="Что подойдёт большой семье?">Что подойдёт большой семье?</button>
+                </div>
+            </div>
+
+            {% for entry in chat_history %}
+            <div class="message-row user">
+                <div class="message user-message">
+                    <div class="message-meta">
+                        <span class="author">Вы</span>
+                        <span class="time">{{ entry.timestamp.strftime('%H:%M') }}</span>
+                    </div>
+                    <div class="message-bubble">{{ entry.user_message }}</div>
+                </div>
+            </div>
+            <div class="message-row assistant">
+                <div class="avatar" aria-hidden="true">
+                    <img src="{{ url_for('static', filename='logo.png') }}" alt="">
+                </div>
+                <div class="message assistant-message">
+                    <div class="message-meta">
+                        <span class="author">Ассистент</span>
+                        <span class="time">{{ entry.timestamp.strftime('%H:%M') }}</span>
+                    </div>
+                    <div class="message-bubble">{{ entry.llm_reply }}</div>
+                </div>
+            </div>
+            {% endfor %}
+        </main>
+
+        <footer class="composer">
+            <form id="chat-form" autocomplete="off" data-logo="{{ url_for('static', filename='logo.png') }}">
+                <label class="sr-only" for="user-input">Сообщение</label>
+                <textarea id="user-input" name="message" rows="1" maxlength="4000" placeholder="Напишите сообщение…" required></textarea>
+                <button type="submit" id="send-btn" class="send-btn">
+                    <span>Отправить</span>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M22 2L11 13"></path>
+                        <path d="M22 2l-7 20-4-9-9-4 20-7z"></path>
+                    </svg>
+                </button>
+            </form>
+            <div class="composer-foot">
+                <span>Enter — отправить, Shift + Enter — новая строка</span>
+                <span class="stack-info">Flask · SQLAlchemy · SQLite · Ollama</span>
+            </div>
+        </footer>
+    </div>
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>

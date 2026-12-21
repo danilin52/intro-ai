@@ -1,0 +1,17 @@
+# Виртуальные окружения
+.venv/
+venv/
+env/
+
+# Кэш Python
+__pycache__/
+*.py[cod]
+
+# База данных SQLite и локальные настройки
+instance/
+*.db
+.env
+
+# Файлы IDE
+.vscode/
+.idea/
