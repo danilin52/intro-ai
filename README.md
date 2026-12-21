@@ -15,3 +15,10 @@
 - [Открыть в Google Colab](https://colab.research.google.com/github/danilin52/intro-ai/blob/main/lab2/lab2.ipynb)
 
 На датасете Pima Indians Diabetes решается задача бинарной классификации (`Outcome`: 0 — здоров, 1 — диабет) с помощью SVM. Сравниваются четыре ядерные функции: линейная, полиномиальная, гауссова (RBF) и сигмоидная. Для каждой модели вычислены `score` (accuracy), precision, recall, F1 и ROC-AUC, построены матрицы ошибок.
+
+## Лабораторная работа № 3. Задача понижения размерности
+
+- [Ноутбук с решением](lab3/lab3.ipynb)
+- [Открыть в Google Colab](https://colab.research.google.com/github/danilin52/intro-ai/blob/main/lab3/lab3.ipynb)
+
+К датасету Pima Indians Diabetes применяются методы снижения размерности до двумерного представления: PCA, LDA, TruncatedSVD и KernelPCA с ядрами `linear`, `poly`, `rbf`, `sigmoid`, `cosine` и `precomputed`. Для каждой проекции построена диаграмма рассеяния с раскраской по классам `Outcome` и вычислен коэффициент силуэта.
