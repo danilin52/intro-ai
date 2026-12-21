@@ -6,9 +6,9 @@ Telegram-бот **TariffBot** ([@dimadanilinbot](https://t.me/dimadanilinbot)) �
 
 Скриншоты сделаны в настоящем Telegram при реальном запуске бота ([@dimadanilinbot](https://t.me/dimadanilinbot), отображаемое имя — **TariffBot**) с локальной моделью `gemma3:1b` через Ollama.
 
-![Telegram-бот TariffBot: описание бота, приветствие после /start и ответ на вопрос о тарифах](screenshots/telegram-1.png)
+![Telegram-бот TariffBot: описание бота, приветствие после /start и ответ на вопрос о тарифах](screenshots/tariffbot-1.png)
 
-![Telegram-бот TariffBot: уточняющий вопрос «Что подойдёт для игр?» и ответ с учётом контекста](screenshots/telegram-2.png)
+![Telegram-бот TariffBot: уточняющий вопрос «Что подойдёт для игр?» и ответ с учётом контекста](screenshots/tariffbot-2.png)
 
 ## Что умеет бот
 
