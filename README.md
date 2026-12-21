@@ -22,3 +22,12 @@
 - [Открыть в Google Colab](https://colab.research.google.com/github/danilin52/intro-ai/blob/main/lab3/lab3.ipynb)
 
 К датасету Pima Indians Diabetes применяются методы снижения размерности до двумерного представления: PCA, LDA, TruncatedSVD и KernelPCA с ядрами `linear`, `poly`, `rbf`, `sigmoid`, `cosine` и `precomputed`. Для каждой проекции построена диаграмма рассеяния с раскраской по классам `Outcome` и вычислен коэффициент силуэта.
+
+## Лабораторная работа № 4. Инструменты для создания prompts
+
+- [Описание работы и состав файлов](lab4/README.md)
+- [Задание 1. Система промптов для анализа отзыва (JSON)](lab4/task1_review_prompts.json)
+- [Задание 2. Цепочка промптов для маркетингового описания (Markdown)](lab4/task2_yandexgpt_marketing.md)
+- [Образец текста для YandexGPT Playground](lab4/task2_sample_product.txt)
+
+В работе создана система промптов для анализа отзывов (тональность, преимущества, недостатки) и цепочка промптов для генерации заголовка и маркетингового описания товара с настройкой температуры и длины ответа.
