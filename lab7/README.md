@@ -1,14 +1,14 @@
 # Лабораторная работа № 7. Интеграция с мобильными приложениями
 
-Telegram-бот **TariffBot** — консультант по тарифам домашнего интернета. Написан на Python с библиотекой `python-telegram-bot` и отвечает на сообщения с помощью локальной языковой модели `gemma3:1b` через Ollama. API-ключи LLM не используются: для запуска нужен только токен Telegram-бота, который выдаёт `@BotFather`.
+Telegram-бот **TariffBot** ([@dimadanilinbot](https://t.me/dimadanilinbot)) — консультант по тарифам домашнего интернета. Написан на Python с библиотекой `python-telegram-bot` и отвечает на сообщения с помощью локальной языковой модели `gemma3:1b` через Ollama. API-ключи LLM не используются: для запуска нужен только токен Telegram-бота, который выдаёт `@BotFather`.
 
 ## Скриншоты работы
 
-Скриншоты сделаны в настоящем Telegram при реальном запуске бота ([@dimadanilinbot](https://t.me/dimadanilinbot)) с локальной моделью `gemma3:1b` через Ollama.
+Скриншоты сделаны в настоящем Telegram при реальном запуске бота ([@dimadanilinbot](https://t.me/dimadanilinbot), отображаемое имя — **TariffBot**) с локальной моделью `gemma3:1b` через Ollama.
 
-![Telegram-бот: приветствие после /start и ответ на вопрос о тарифах](screenshots/telegram-1.png)
+![Telegram-бот TariffBot: описание бота, приветствие после /start и ответ на вопрос о тарифах](screenshots/telegram-1.png)
 
-![Telegram-бот: уточняющий вопрос «Что подойдёт для игр?» и ответ с учётом контекста](screenshots/telegram-2.png)
+![Telegram-бот TariffBot: уточняющий вопрос «Что подойдёт для игр?» и ответ с учётом контекста](screenshots/telegram-2.png)
 
 ## Что умеет бот
 
