@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Интеллектуальный помощник — лабораторная № 5</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="app-header">
+      <div>
+        <h1>Интеллектуальный помощник</h1>
+        <p class="subtitle">Локальная LLM через Ollama · лабораторная работа № 5</p>
+      </div>
+      <div class="status" id="status" title="Проверка соединения с Ollama">
+        <span class="status-dot" id="status-dot"></span>
+        <span id="status-text">Проверка соединения…</span>
+      </div>
+    </header>
+
+    <main class="layout">
+      <aside class="panel settings-panel">
+        <h2>Параметры модели</h2>
+
+        <label class="field">
+          <span>Модель</span>
+          <div class="row">
+            <select id="model-select" aria-label="Модель Ollama"></select>
+            <button id="refresh-models" class="btn secondary icon-btn" type="button" title="Обновить список моделей">↻</button>
+          </div>
+        </label>
+
+        <label class="field">
+          <span>Температура: <output id="temperature-value">0.7</output></span>
+          <input id="temperature" type="range" min="0" max="1" step="0.1" value="0.7">
+          <small>0 — точные и предсказуемые ответы, 1 — более творческие.</small>
+        </label>
+
+        <label class="field">
+          <span>Максимальная длина ответа: <output id="max-tokens-value">512</output> токенов</span>
+          <input id="max-tokens" type="range" min="32" max="2048" step="32" value="512">
+          <small>Сколько токенов модель может сгенерировать в одном ответе.</small>
+        </label>
+
+        <label class="field">
+          <span>Системный промпт</span>
+          <textarea id="system-prompt" rows="5" placeholder="Задайте роль и правила для модели"></textarea>
+        </label>
+
+        <button id="clear-chat" class="btn secondary full" type="button">Очистить историю</button>
+      </aside>
+
+      <section class="panel chat-panel">
+        <div id="chat" class="chat" aria-live="polite"></div>
+
+        <form id="chat-form" class="composer">
+          <textarea id="message-input" rows="2" placeholder="Введите вопрос… (Enter — отправить, Shift+Enter — новая строка)"></textarea>
+          <div class="composer-actions">
+            <button id="stop-btn" class="btn danger" type="button" hidden>Остановить</button>
+            <button id="send-btn" class="btn primary" type="submit">Отправить</button>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

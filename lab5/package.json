@@ -1,0 +1,12 @@
+{
+  "name": "intro-ai-lab5",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Лабораторная работа № 5: интеллектуальный помощник с локальной LLM через Ollama",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
