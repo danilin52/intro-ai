@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-"""Точка входа Telegram-бота — консультанта по тарифам домашнего интернета.
+"""Точка входа Telegram-бота «ШефБот» — кулинарного помощника.
 
 Бот написан на Python с библиотекой python-telegram-bot и отвечает на
-сообщения с помощью локальной языковой модели через Ollama (без API-ключей).
+сообщения с помощью облачной языковой модели YandexGPT (API Yandex Cloud).
 Перед запуском создайте файл .env по образцу .env.example и укажите
-TELEGRAM_BOT_TOKEN, полученный у @BotFather.
+TELEGRAM_BOT_TOKEN (от @BotFather), YA_API_KEY и YA_FOLDER_ID.
 """
 
 import logging
@@ -101,7 +101,7 @@ def main():
 
     application = build_application(token, api_base)
     logger.info(
-        "Запуск бота. LLM: Ollama %s, модель %s", llm_service.base_url, llm_service.model
+        "Запуск бота. LLM: YandexGPT, модель %s (%s)", llm_service.model, llm_service.base_url
     )
 
     try:

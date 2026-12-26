@@ -1,25 +1,29 @@
 # -*- coding: utf-8 -*-
-"""Сервис обращения к языковой модели через локальную Ollama.
+"""Сервис обращения к облачной языковой модели YandexGPT (Yandex Cloud AI Studio).
 
-API-ключи не используются: запросы идут на локальный адрес Ollama
-(http://localhost:11434/api/chat), модель по умолчанию — gemma3:1b.
+Запросы идут по OpenAI-совместимому API:
+    POST https://llm.api.cloud.yandex.net/v1/chat/completions
+с заголовком Authorization: Bearer <YA_API_KEY> и моделью
+gpt://<YA_FOLDER_ID>/<YA_MODEL>/latest (по умолчанию yandexgpt-lite).
 """
 
 import json
 import logging
 import os
+import re
 import urllib.error
 import urllib.request
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_OLLAMA_URL = "http://localhost:11434"
-DEFAULT_OLLAMA_MODEL = "gemma3:1b"
+DEFAULT_YANDEX_API_BASE = "https://llm.api.cloud.yandex.net/v1"
+DEFAULT_YANDEX_MODEL = "yandexgpt-lite"
 DEFAULT_HISTORY_MESSAGES = 8
 
 DEFAULT_SYSTEM_PROMPT = (
-    "Ты — дружелюбный и компетентный ИИ-помощник. "
-    "Отвечай на русском языке, понятно и по делу."
+    "Ты — Шеф, опытный и доброжелательный кулинарный консультант. "
+    "Отвечай на русском языке, понятно и по делу: предлагай рецепты, "
+    "подсказывай замены ингредиентов и идеи для блюд."
 )
 
 
@@ -43,15 +47,41 @@ def _env_float(name, default):
         return default
 
 
+def clean_markdown(text):
+    """Убрать простую Markdown-разметку из ответа модели.
+
+    YandexGPT иногда оформляет ответ через **жирный**, # заголовки или
+    * списки, хотя системный промпт просит обычный текст. Telegram и
+    консоль получают ответ как обычный текст, поэтому разметку заменяем
+    на обычные символы.
+    """
+    if not text:
+        return text
+    text = re.sub(r"\*\*(.+?)\*\*", r"\1", text, flags=re.S)
+    text = re.sub(r"__(.+?)__", r"\1", text, flags=re.S)
+    text = re.sub(r"`([^`\n]+)`", r"\1", text)
+    lines = []
+    for line in text.splitlines():
+        line = re.sub(r"^\s{0,3}#{1,6}\s*", "", line)
+        line = re.sub(r"^(\s*)[*•]\s+", r"\1— ", line)
+        lines.append(line)
+    return "\n".join(lines).strip()
+
+
 class LLMService:
-    """Взаимодействие с локальной языковой моделью через Ollama.
+    """Взаимодействие с облачной моделью YandexGPT по API Yandex Cloud.
 
     Параметры (берутся из переменных окружения при каждом обращении):
-        OLLAMA_URL — адрес Ollama (по умолчанию http://localhost:11434);
-        OLLAMA_MODEL — имя модели (по умолчанию gemma3:1b);
-        LLM_TIMEOUT — таймаут ожидания ответа, секунд (180);
+        YA_API_KEY — API-ключ сервисного аккаунта Yandex Cloud (обязателен);
+        YA_FOLDER_ID — идентификатор каталога Yandex Cloud (обязателен,
+            если YA_MODEL не задан полным URI gpt://...);
+        YA_MODEL — модель: yandexgpt-lite (Lite, по умолчанию), yandexgpt
+            (Pro) или полный URI gpt://<folder>/<model>/latest;
+        YANDEX_API_BASE — базовый URL OpenAI-совместимого API
+            (по умолчанию https://llm.api.cloud.yandex.net/v1);
+        LLM_TIMEOUT — таймаут ожидания ответа, секунд (120);
         LLM_TEMPERATURE — температура генерации (0.3);
-        LLM_MAX_TOKENS — максимальная длина ответа (512);
+        LLM_MAX_TOKENS — максимальная длина ответа в токенах (800);
         LLM_HISTORY_MESSAGES — сколько последних сообщений диалога
             передавать модели (8, то есть 4 пары «вопрос — ответ»).
     """
@@ -84,19 +114,38 @@ class LLMService:
             return DEFAULT_SYSTEM_PROMPT
 
     @property
+    def api_key(self):
+        """API-ключ сервисного аккаунта Yandex Cloud (YA_API_KEY)."""
+        return (os.environ.get("YA_API_KEY") or "").strip()
+
+    @property
+    def folder_id(self):
+        """Идентификатор каталога Yandex Cloud (YA_FOLDER_ID)."""
+        return (os.environ.get("YA_FOLDER_ID") or "").strip()
+
+    @property
     def base_url(self):
-        """Адрес API Ollama (переменная OLLAMA_URL)."""
-        return os.environ.get("OLLAMA_URL", DEFAULT_OLLAMA_URL).rstrip("/")
+        """Базовый URL API YandexGPT (YANDEX_API_BASE)."""
+        return (os.environ.get("YANDEX_API_BASE") or DEFAULT_YANDEX_API_BASE).rstrip("/")
 
     @property
     def model(self):
-        """Имя модели Ollama (переменная OLLAMA_MODEL)."""
-        return os.environ.get("OLLAMA_MODEL", DEFAULT_OLLAMA_MODEL)
+        """Имя модели YandexGPT (YA_MODEL, по умолчанию yandexgpt-lite)."""
+        value = (os.environ.get("YA_MODEL") or DEFAULT_YANDEX_MODEL).strip()
+        return value or DEFAULT_YANDEX_MODEL
+
+    @property
+    def model_uri(self):
+        """Полный URI модели для API: gpt://<folder_id>/<model>/latest."""
+        model = self.model
+        if model.startswith("gpt://"):
+            return model
+        return "gpt://%s/%s/latest" % (self.folder_id, model.strip("/"))
 
     @property
     def timeout(self):
         """Таймаут ожидания ответа модели в секундах (LLM_TIMEOUT)."""
-        return _env_int("LLM_TIMEOUT", 180)
+        return _env_int("LLM_TIMEOUT", 120)
 
     @property
     def temperature(self):
@@ -106,66 +155,40 @@ class LLMService:
     @property
     def max_tokens(self):
         """Максимальная длина ответа в токенах (LLM_MAX_TOKENS)."""
-        return _env_int("LLM_MAX_TOKENS", 512)
+        return _env_int("LLM_MAX_TOKENS", 800)
 
     @property
     def history_limit(self):
         """Сколько последних сообщений истории передавать модели."""
         return _env_int("LLM_HISTORY_MESSAGES", DEFAULT_HISTORY_MESSAGES)
 
-    def _http_json(self, path, payload=None, timeout=5):
-        """Выполнить GET или POST-запрос к Ollama и разобрать JSON-ответ."""
-        data = None
-        headers = {"Accept": "application/json"}
-        method = "GET"
-        if payload is not None:
-            data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-            headers["Content-Type"] = "application/json; charset=utf-8"
-            method = "POST"
-        request = urllib.request.Request(
-            self.base_url + path, data=data, headers=headers, method=method
-        )
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            raw = response.read().decode("utf-8", errors="replace")
-        try:
-            return json.loads(raw)
-        except json.JSONDecodeError as exc:
-            raise LLMServiceError("Ollama вернула некорректный ответ.") from exc
+    @property
+    def config_error(self):
+        """Текст ошибки настройки доступа к YandexGPT или None, если всё задано."""
+        if not self.api_key:
+            return (
+                "Не задан API-ключ Yandex Cloud (YA_API_KEY). Добавьте его в файл .env: "
+                "YA_API_KEY=... Ключ создаётся в консоли Yandex Cloud для сервисного аккаунта "
+                "с ролью ai.languageModels.user (область действия yc.ai.languageModels.execute)."
+            )
+        if not self.model.startswith("gpt://") and not self.folder_id:
+            return (
+                "Не задан идентификатор каталога Yandex Cloud (YA_FOLDER_ID). "
+                "Скопируйте его из консоли Yandex Cloud (вид b1g...) и добавьте в .env: "
+                "YA_FOLDER_ID=b1g..."
+            )
+        return None
 
     def is_available(self):
-        """Проверить, запущена ли Ollama и отвечает ли её API."""
-        try:
-            data = self._http_json("/api/tags", timeout=2)
-            return isinstance(data, dict) and "models" in data
-        except Exception:
-            return False
+        """Проверить, настроен ли доступ к YandexGPT (заданы ключ и каталог).
 
-    def list_models(self):
-        """Вернуть список локально загруженных моделей Ollama."""
-        try:
-            data = self._http_json("/api/tags", timeout=3)
-        except Exception:
-            return []
-        models = data.get("models", []) if isinstance(data, dict) else []
-        return [item.get("name") or item.get("model") for item in models if item]
-
-    @staticmethod
-    def _extract_error(exc):
-        """Достать текст ошибки из тела HTTP-ответа Ollama."""
-        try:
-            body = exc.read().decode("utf-8", errors="replace")
-        except Exception:
-            return str(exc)
-        try:
-            data = json.loads(body)
-            if isinstance(data, dict) and data.get("error"):
-                return str(data["error"])
-        except (ValueError, TypeError):
-            pass
-        return body.strip()[:300] or "HTTP %s" % exc.code
+        Сетевые запросы не выполняются: метод показывает, хватает ли настроек
+        для обращения к облачному API.
+        """
+        return self.config_error is None
 
     def build_messages(self, message, history=None):
-        """Собрать список сообщений для Ollama: system + история + вопрос.
+        """Собрать список сообщений для YandexGPT: system + история + вопрос.
 
         В историю попадают только корректные сообщения с ролями user/assistant;
         передаются последние history_limit сообщений, чтобы не перегружать
@@ -189,8 +212,66 @@ class LLMService:
         messages.append({"role": "user", "content": message})
         return messages
 
+    @staticmethod
+    def _extract_error(exc):
+        """Достать текст ошибки из тела HTTP-ответа YandexGPT."""
+        try:
+            body = exc.read().decode("utf-8", errors="replace")
+        except Exception:
+            return str(exc)
+        try:
+            data = json.loads(body)
+        except (ValueError, TypeError):
+            data = None
+        if isinstance(data, dict):
+            error = data.get("error")
+            if isinstance(error, dict):
+                message = error.get("message") or error.get("detail")
+                if message:
+                    return str(message)
+            elif error:
+                return str(error)
+            if data.get("message"):
+                return str(data["message"])
+            if data.get("detail"):
+                return str(data["detail"])
+        return body.strip()[:300] or "HTTP %s" % getattr(exc, "code", "?")
+
+    def _friendly_http_error(self, code, detail):
+        """Превратить HTTP-ошибку YandexGPT в понятное пользователю исключение."""
+        if code == 401:
+            return LLMServiceError(
+                "YandexGPT отклонил API-ключ (401 Unauthorized). Проверьте YA_API_KEY в файле .env: "
+                "нужен действующий API-ключ сервисного аккаунта Yandex Cloud. Подробности: %s" % detail
+            )
+        if code == 403:
+            return LLMServiceError(
+                "YandexGPT запретил доступ (403 Forbidden). Проверьте, что сервисному аккаунту "
+                "назначена роль ai.languageModels.user и верно указан YA_FOLDER_ID. Подробности: %s" % detail
+            )
+        if code == 404:
+            return LLMServiceError(
+                "Модель «%s» не найдена в YandexGPT (404). Проверьте YA_MODEL и YA_FOLDER_ID. "
+                "Подробности: %s" % (self.model_uri, detail)
+            )
+        if code == 429:
+            return LLMServiceError(
+                "Превышен лимит запросов к YandexGPT (429). Подождите немного и повторите вопрос. "
+                "Подробности: %s" % detail
+            )
+        if code == 400:
+            return LLMServiceError(
+                "YandexGPT отклонил запрос (400): %s" % detail
+            )
+        if code >= 500:
+            return LLMServiceError(
+                "Сервис YandexGPT временно недоступен (код %s). Повторите попытку чуть позже. "
+                "Подробности: %s" % (code, detail)
+            )
+        return LLMServiceError("YandexGPT вернул ошибку %s: %s" % (code, detail))
+
     def chat(self, message, history=None):
-        """Отправить сообщение языковой модели и вернуть её ответ.
+        """Отправить сообщение в YandexGPT и вернуть ответ модели.
 
         Аргументы:
             message (str): Сообщение пользователя.
@@ -201,55 +282,83 @@ class LLMService:
             str: Ответ языковой модели.
 
         Исключения:
-            LLMServiceError: если модель недоступна или вернула ошибку.
+            LLMServiceError: если доступ не настроен, сервис недоступен
+                или вернул ошибку.
         """
         message = (message or "").strip()
         if not message:
             raise LLMServiceError("Сообщение не должно быть пустым.")
+        config_error = self.config_error
+        if config_error:
+            raise LLMServiceError(config_error)
 
         payload = {
-            "model": self.model,
+            "model": self.model_uri,
             "messages": self.build_messages(message, history),
-            "stream": False,
-            "options": {
-                "temperature": self.temperature,
-                "num_predict": self.max_tokens,
-            },
+            "temperature": self.temperature,
+            "max_tokens": self.max_tokens,
         }
+        request = urllib.request.Request(
+            self.base_url + "/chat/completions",
+            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            headers={
+                "Authorization": "Bearer " + self.api_key,
+                "Content-Type": "application/json; charset=utf-8",
+                "Accept": "application/json",
+            },
+            method="POST",
+        )
 
         try:
-            data = self._http_json("/api/chat", payload, timeout=self.timeout)
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                raw = response.read().decode("utf-8", errors="replace")
         except urllib.error.HTTPError as exc:
             detail = self._extract_error(exc)
-            logger.error("Ollama HTTP %s: %s", exc.code, detail)
-            if exc.code == 404:
-                raise LLMServiceError(
-                    "Модель «%s» не найдена в Ollama. Загрузите её командой: "
-                    "ollama pull %s." % (self.model, self.model)
-                ) from exc
-            raise LLMServiceError(
-                "Ollama вернула ошибку %s: %s" % (exc.code, detail)
-            ) from exc
+            logger.error("YandexGPT HTTP %s: %s", exc.code, detail)
+            raise self._friendly_http_error(exc.code, detail) from exc
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             reason = getattr(exc, "reason", exc)
-            logger.error("Ollama недоступна (%s): %s", self.base_url, reason)
+            logger.error("YandexGPT API недоступен (%s): %s", self.base_url, reason)
             raise LLMServiceError(
-                "Не удалось подключиться к Ollama по адресу %s. "
-                "Убедитесь, что Ollama запущена, и повторите попытку."
-                % self.base_url
+                "Не удалось подключиться к YandexGPT API по адресу %s. "
+                "Проверьте подключение к интернету и повторите попытку." % self.base_url
             ) from exc
 
-        if isinstance(data, dict) and data.get("error") and not data.get("message"):
-            raise LLMServiceError("Ollama вернула ошибку: %s" % data["error"])
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            logger.error("YandexGPT вернул не JSON: %s", raw[:200])
+            raise LLMServiceError("YandexGPT вернул некорректный ответ (не JSON).") from exc
+
+        if not isinstance(data, dict):
+            raise LLMServiceError("YandexGPT вернул некорректный ответ.")
+
+        error = data.get("error")
+        if error:
+            if isinstance(error, dict):
+                error = error.get("message") or str(error)
+            raise LLMServiceError("YandexGPT вернул ошибку: %s" % error)
 
         reply = ""
-        if isinstance(data, dict):
-            reply = ((data.get("message") or {}).get("content") or "").strip()
+        finish_reason = None
+        choices = data.get("choices")
+        if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+            first = choices[0]
+            finish_reason = first.get("finish_reason")
+            message_obj = first.get("message")
+            if isinstance(message_obj, dict) and isinstance(message_obj.get("content"), str):
+                reply = message_obj["content"].strip()
         if not reply:
+            if finish_reason and finish_reason not in ("stop", "length", None):
+                raise LLMServiceError(
+                    "Модель не смогла подготовить ответ (причина: %s). "
+                    "Попробуйте переформулировать вопрос." % finish_reason
+                )
             raise LLMServiceError(
                 "Модель вернула пустой ответ. Попробуйте переформулировать вопрос."
             )
-        return reply
+        cleaned = clean_markdown(reply)
+        return cleaned or reply
 
 
 llm_service = LLMService("prompts/prompt_1.txt")

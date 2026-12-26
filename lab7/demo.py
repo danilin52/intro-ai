@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Локальная проверка диалога с моделью без Telegram (консольный чат).
+"""Локальная проверка диалога с Шефом без Telegram (консольный чат).
 
-Использует тот же системный промпт и сервис LLM, что и бот. Удобно, чтобы
-убедиться, что Ollama и модель отвечают, ещё до получения токена бота.
+Использует тот же системный промпт и сервис LLM (YandexGPT), что и бот.
+Удобно, чтобы убедиться, что ключ Yandex Cloud работает, ещё до запуска бота.
 
 Запуск:
     python demo.py
@@ -32,8 +32,8 @@ def main():
     _configure_stdout()
     dotenv.load_dotenv(os.path.join(BASE_DIR, ".env"), override=False)
 
-    print("Консольный чат с локальной LLM (без Telegram). Команды: /reset, /exit.")
-    print("Ollama: %s, модель: %s\n" % (llm_service.base_url, llm_service.model))
+    print("Консольный чат с Шефом (YandexGPT, без Telegram). Команды: /reset, /exit.")
+    print("YandexGPT: %s, модель: %s\n" % (llm_service.base_url, llm_service.model))
 
     history = []
     while True:

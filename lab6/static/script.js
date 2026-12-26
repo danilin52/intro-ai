@@ -57,7 +57,7 @@
         meta.className = 'message-meta';
         var author = document.createElement('span');
         author.className = 'author';
-        author.textContent = role === 'user' ? 'Вы' : 'Ассистент';
+        author.textContent = role === 'user' ? 'Вы' : 'Шеф';
         var timeEl = document.createElement('span');
         timeEl.className = 'time';
         timeEl.textContent = time;
@@ -78,7 +78,7 @@
     function createTypingRow() {
         var row = createMessageRow('assistant', '', formatTime(new Date()));
         row.classList.add('typing-row');
-        row.querySelector('.author').textContent = 'Ассистент печатает…';
+        row.querySelector('.author').textContent = 'Шеф печатает…';
         var bubble = row.querySelector('.message-bubble');
         bubble.classList.add('typing-bubble');
         for (var i = 0; i < 3; i += 1) {
@@ -95,19 +95,27 @@
 
     function autoResize() {
         input.style.height = 'auto';
-        input.style.height = Math.min(input.scrollHeight, 160) + 'px';
+        var fullHeight = input.scrollHeight;
+        input.style.height = Math.min(fullHeight, 160) + 'px';
+        input.style.overflowY = fullHeight > 160 ? 'auto' : 'hidden';
     }
 
     function markOnline() {
         statusEl.classList.remove('offline');
         statusEl.classList.add('online');
-        statusText.textContent = 'Ollama на связи';
+        statusText.textContent = 'YandexGPT готов';
     }
 
     function markOffline() {
         statusEl.classList.remove('online');
         statusEl.classList.add('offline');
-        statusText.textContent = 'Ollama недоступна';
+        statusText.textContent = 'YandexGPT не настроен';
+    }
+
+    function markError() {
+        statusEl.classList.remove('online');
+        statusEl.classList.add('offline');
+        statusText.textContent = 'Ошибка YandexGPT';
     }
 
     function refreshHealth() {
@@ -170,8 +178,7 @@
                         : 'Сервер вернул ошибку ' + response.status + '.';
                     messagesEl.appendChild(createErrorRow(errorText));
                     if (response.status === 502) {
-                        markOffline();
-                        refreshHealth();
+                        markError();
                     }
                 } else if (data && typeof data.reply === 'string') {
                     var time = data.entry && data.entry.time

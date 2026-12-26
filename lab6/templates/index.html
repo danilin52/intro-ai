@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Flask LLM Chat — лабораторная работа № 6</title>
+    <title>Шеф-повар — кулинарный ИИ-помощник · лабораторная работа № 6</title>
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo.png') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
@@ -11,15 +11,15 @@
     <div class="app">
         <header class="topbar">
             <div class="brand">
-                <img class="brand-logo" src="{{ url_for('static', filename='logo.png') }}" alt="Логотип Flask LLM Chat" width="48" height="48">
+                <img class="brand-logo" src="{{ url_for('static', filename='logo.png') }}" alt="Логотип Шеф-повар" width="48" height="48">
                 <div class="brand-text">
-                    <h1>Flask LLM Chat</h1>
-                    <p>Интеллектуальный помощник · лабораторная работа № 6</p>
+                    <h1>Шеф-повар</h1>
+                    <p>Кулинарный ИИ-помощник на YandexGPT · лабораторная работа № 6</p>
                 </div>
             </div>
-            <div class="status {{ 'online' if llm_available else 'offline' }}" id="llm-status" title="Ollama: {{ ollama_url }}">
+            <div class="status {{ 'online' if llm_available else 'offline' }}" id="llm-status" title="YandexGPT API: {{ llm_base_url }}">
                 <span class="status-dot" aria-hidden="true"></span>
-                <span id="status-text">{{ 'Ollama на связи' if llm_available else 'Ollama недоступна' }}</span>
+                <span id="status-text">{{ 'YandexGPT готов' if llm_available else 'YandexGPT не настроен' }}</span>
                 <span class="model-chip" id="model-chip">{{ llm_model }}</span>
             </div>
         </header>
@@ -45,12 +45,12 @@
                 <div class="empty-icon">
                     <img src="{{ url_for('static', filename='logo.png') }}" alt="">
                 </div>
-                <h2>Чем помочь?</h2>
-                <p>Задайте вопрос ассистенту — например, о тарифах домашнего интернета. Каждый ответ сохраняется в базе данных SQLite через SQLAlchemy.</p>
+                <h2>Что приготовим?</h2>
+                <p>Напишите, какие продукты есть под рукой, или попросите рецепт — Шеф подскажет с помощью YandexGPT. Каждый ответ сохраняется в базе данных SQLite через SQLAlchemy.</p>
                 <div class="suggestions">
-                    <button type="button" class="suggestion" data-prompt="Какие тарифы домашнего интернета есть?">Какие тарифы домашнего интернета есть?</button>
-                    <button type="button" class="suggestion" data-prompt="Чем отличается игровой тариф от гигабитного?">Чем отличается игровой тариф от гигабитного?</button>
-                    <button type="button" class="suggestion" data-prompt="Что подойдёт большой семье?">Что подойдёт большой семье?</button>
+                    <button type="button" class="suggestion" data-prompt="Что приготовить на ужин из курицы и риса?">Что приготовить из курицы и риса?</button>
+                    <button type="button" class="suggestion" data-prompt="Дай рецепт шоколадного брауни">Дай рецепт шоколадного брауни</button>
+                    <button type="button" class="suggestion" data-prompt="Чем заменить сливки в карбонаре?">Чем заменить сливки в карбонаре?</button>
                 </div>
             </div>
 
@@ -70,7 +70,7 @@
                 </div>
                 <div class="message assistant-message">
                     <div class="message-meta">
-                        <span class="author">Ассистент</span>
+                        <span class="author">Шеф</span>
                         <span class="time">{{ entry.timestamp.strftime('%H:%M') }}</span>
                     </div>
                     <div class="message-bubble">{{ entry.llm_reply }}</div>
@@ -82,7 +82,7 @@
         <footer class="composer">
             <form id="chat-form" autocomplete="off" data-logo="{{ url_for('static', filename='logo.png') }}">
                 <label class="sr-only" for="user-input">Сообщение</label>
-                <textarea id="user-input" name="message" rows="1" maxlength="4000" placeholder="Напишите сообщение…" required></textarea>
+                <textarea id="user-input" name="message" rows="1" maxlength="4000" placeholder="Спросите о рецепте…" required></textarea>
                 <button type="submit" id="send-btn" class="send-btn">
                     <span>Отправить</span>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -93,7 +93,7 @@
             </form>
             <div class="composer-foot">
                 <span>Enter — отправить, Shift + Enter — новая строка</span>
-                <span class="stack-info">Flask · SQLAlchemy · SQLite · Ollama</span>
+                <span class="stack-info">Flask · SQLAlchemy · SQLite · YandexGPT API</span>
             </div>
         </footer>
     </div>

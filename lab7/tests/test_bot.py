@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Тесты Telegram-бота без обращения к Telegram API и реальной Ollama."""
+"""Тесты Telegram-бота «ШефБот» без обращения к Telegram API и реальному YandexGPT."""
 
 import io
 import json
@@ -76,12 +76,23 @@ def fake_urlopen_response(payload, status=200):
 
 def http_error(code, body):
     return urllib.error.HTTPError(
-        url="http://localhost:11434/api/chat",
+        url="https://llm.api.cloud.yandex.net/v1/chat/completions",
         code=code,
         msg="error",
         hdrs=None,
         fp=io.BytesIO(body.encode("utf-8")),
     )
+
+
+def chat_completion(content, finish_reason="stop"):
+    return {
+        "choices": [
+            {
+                "message": {"role": "assistant", "content": content},
+                "finish_reason": finish_reason,
+            }
+        ]
+    }
 
 
 class ConfigTestCase(unittest.TestCase):
@@ -189,11 +200,16 @@ class HandlerTestCase(unittest.IsolatedAsyncioTestCase):
         text = update.message.reply_html.await_args.args[0]
         self.assertIn("Здравствуйте", text)
         self.assertIn("Алексей", text)
+        self.assertIn("Шеф", text)
+        self.assertIn("YandexGPT", text)
         keyboard = update.message.reply_html.await_args.kwargs["reply_markup"]
         buttons = [button.text for row in keyboard.keyboard for button in row]
-        self.assertIn(handlers.SUGGESTION_TARIFFS, buttons)
-        self.assertIn(handlers.SUGGESTION_GAMES, buttons)
+        self.assertIn(handlers.SUGGESTION_DINNER, buttons)
+        self.assertIn(handlers.SUGGESTION_DESSERT, buttons)
         self.assertIn(handlers.RESET_BUTTON_TEXT, buttons)
+        self.assertEqual(handlers.SUGGESTION_DINNER, "Что приготовить на ужин из курицы?")
+        self.assertEqual(handlers.SUGGESTION_DESSERT, "Дай рецепт шоколадного брауни")
+        self.assertEqual(handlers.RESET_BUTTON_TEXT, "Сбросить диалог")
         self.assertTrue(keyboard.resize_keyboard)
 
     async def test_start_escapes_html_in_name(self):
@@ -215,9 +231,11 @@ class HandlerTestCase(unittest.IsolatedAsyncioTestCase):
         text = update.message.reply_html.await_args.args[0]
         for command in ("/start", "/help", "/reset"):
             self.assertIn(command, text)
+        self.assertIn("Шеф", text)
+        self.assertIn("YandexGPT", text)
 
     async def test_chat_calls_llm_with_name_and_history(self):
-        update = make_update(text="  Какие тарифы есть?  ", first_name="Алексей")
+        update = make_update(text="  Что приготовить из курицы?  ", first_name="Алексей")
         history = [{"role": "user", "content": "Прошлый вопрос"}]
         context = make_context({"history": history})
 
@@ -225,7 +243,7 @@ class HandlerTestCase(unittest.IsolatedAsyncioTestCase):
             await handlers.chat(update, context)
 
         chat_mock.assert_called_once_with(
-            "Какие тарифы есть?\n\n[Имя пользователя: Алексей]", history
+            "Что приготовить из курицы?\n\n[Имя пользователя: Алексей]", history
         )
         context.bot.send_chat_action.assert_awaited_once()
         action_kwargs = context.bot.send_chat_action.await_args.kwargs
@@ -256,18 +274,29 @@ class HandlerTestCase(unittest.IsolatedAsyncioTestCase):
         self.assertIn("слишком длинное", text)
         self.assertIn("20", text)
 
+    async def test_chat_rejects_empty_text(self):
+        update = make_update(text="   ")
+        context = make_context()
+
+        with mock.patch.object(handlers, "chat_with_llm") as chat_mock:
+            await handlers.chat(update, context)
+
+        chat_mock.assert_not_called()
+        text = update.message.reply_text.await_args.args[0]
+        self.assertIn("Напишите вопрос текстом", text)
+
     async def test_chat_handles_llm_error_without_saving_history(self):
         update = make_update(text="Привет")
         chat_data = {"history": []}
         context = make_context(chat_data)
-        error = LLMServiceError("Не удалось подключиться к Ollama по адресу http://localhost:11434.")
+        error = LLMServiceError("YandexGPT отклонил API-ключ (401 Unauthorized).")
 
         with mock.patch.object(handlers, "chat_with_llm", side_effect=error):
             await handlers.chat(update, context)
 
         text = update.message.reply_text.await_args.args[0]
         self.assertIn("Не удалось получить ответ", text)
-        self.assertIn("Ollama", text)
+        self.assertIn("YandexGPT", text)
         self.assertEqual(chat_data["history"], [])
         context.bot.send_chat_action.assert_awaited_once()
 
@@ -354,7 +383,7 @@ class HandlerTestCase(unittest.IsolatedAsyncioTestCase):
         update = make_update(text="Привет")
 
         with mock.patch.object(
-            model_module.llm_service, "chat", side_effect=LLMServiceError("Ollama недоступна")
+            model_module.llm_service, "chat", side_effect=LLMServiceError("YandexGPT недоступен")
         ):
             await handlers.chat(update, context)
 
@@ -397,6 +426,7 @@ class HandlerTestCase(unittest.IsolatedAsyncioTestCase):
 
         text = update.message.reply_text.await_args.args[0]
         self.assertIn("только текстовые", text)
+        self.assertIn("ужин", text)
 
     async def test_error_handler_notifies_user(self):
         update = make_update(text="Привет")
@@ -416,7 +446,7 @@ class HandlerTestCase(unittest.IsolatedAsyncioTestCase):
         with self.assertLogs("handlers", level="ERROR"):
             await handlers.error_handler(None, context)
 
-    async def test_post_init_sets_commands_and_checks_ollama(self):
+    async def test_post_init_sets_commands_and_checks_yandexgpt(self):
         application = SimpleNamespace(
             bot=SimpleNamespace(set_my_commands=mock.AsyncMock(return_value=True))
         )
@@ -427,28 +457,46 @@ class HandlerTestCase(unittest.IsolatedAsyncioTestCase):
         application.bot.set_my_commands.assert_awaited_once()
         commands = application.bot.set_my_commands.await_args.args[0]
         self.assertEqual([c.command for c in commands], ["start", "help", "reset"])
-        self.assertTrue(any("Ollama доступна" in line for line in logs.output))
+        self.assertTrue(any("YandexGPT настроен" in line for line in logs.output))
 
-    async def test_post_init_warns_when_ollama_is_unavailable(self):
+    async def test_post_init_warns_when_yandexgpt_is_not_configured(self):
         application = SimpleNamespace(
             bot=SimpleNamespace(set_my_commands=mock.AsyncMock(side_effect=RuntimeError("network")))
         )
         with mock.patch.object(handlers.llm_service, "is_available", return_value=False):
-            with self.assertLogs("handlers", level="WARNING") as logs:
-                await handlers.post_init(application)
+            with mock.patch.object(
+                model_module.LLMService,
+                "config_error",
+                new_callable=mock.PropertyMock,
+                return_value="Не задан API-ключ Yandex Cloud (YA_API_KEY).",
+            ):
+                with self.assertLogs("handlers", level="WARNING") as logs:
+                    await handlers.post_init(application)
 
         joined = "\n".join(logs.output)
         self.assertIn("меню команд", joined)
-        self.assertIn("Ollama недоступна", joined)
+        self.assertIn("YandexGPT не настроен", joined)
+        self.assertIn("YA_API_KEY", joined)
 
 
 class ModelTestCase(unittest.TestCase):
     def setUp(self):
         self.service = LLMService(prompt_file="prompts/prompt_1.txt")
+        self.env = {
+            "YA_API_KEY": "test-api-key",
+            "YA_FOLDER_ID": "b1gtestfolder",
+            "YA_MODEL": "yandexgpt-lite",
+            "YANDEX_API_BASE": "https://llm.api.cloud.yandex.net/v1",
+            "LLM_TEMPERATURE": "0.2",
+            "LLM_MAX_TOKENS": "128",
+            "LLM_TIMEOUT": "30",
+            "LLM_HISTORY_MESSAGES": "4",
+        }
 
     def test_system_prompt_loaded_from_file(self):
-        self.assertIn("консультант по интернет-тарифам", self.service.system_prompt)
-        self.assertIn("Гигабитный тариф", self.service.system_prompt)
+        self.assertIn("Шеф", self.service.system_prompt)
+        self.assertIn("Проверенные рецепты", self.service.system_prompt)
+        self.assertIn("Паста карбонара", self.service.system_prompt)
         self.assertEqual(LLMService(prompt_file=None).system_prompt, model_module.DEFAULT_SYSTEM_PROMPT)
 
     def test_build_messages_uses_system_prompt_and_trims_history(self):
@@ -468,7 +516,7 @@ class ModelTestCase(unittest.TestCase):
 
         self.assertEqual(len(messages), 6)
         self.assertEqual(messages[0]["role"], "system")
-        self.assertIn("консультант", messages[0]["content"])
+        self.assertIn("Шеф", messages[0]["content"])
         self.assertEqual(
             [m["content"] for m in messages[1:5]],
             ["вопрос 6", "ответ 7", "вопрос 8", "ответ 9"],
@@ -484,35 +532,45 @@ class ModelTestCase(unittest.TestCase):
 
     def test_chat_sends_payload_and_returns_reply(self):
         history = [{"role": "user", "content": "Привет"}, {"role": "assistant", "content": "Здравствуйте"}]
-        with mock.patch.dict(
-            os.environ,
-            {
-                "OLLAMA_URL": "http://localhost:11434",
-                "OLLAMA_MODEL": "gemma3:1b",
-                "LLM_TEMPERATURE": "0.2",
-                "LLM_MAX_TOKENS": "128",
-                "LLM_TIMEOUT": "30",
-            },
-        ):
+        payload = chat_completion("  Ответ модели  ")
+        with mock.patch.dict(os.environ, self.env):
             with mock.patch(
                 "model.urllib.request.urlopen",
-                return_value=fake_urlopen_response({"message": {"content": "  Ответ модели  "}}),
+                return_value=fake_urlopen_response(payload),
             ) as urlopen_mock:
                 reply = self.service.chat("Вопрос", history)
 
         self.assertEqual(reply, "Ответ модели")
         request = urlopen_mock.call_args.args[0]
-        self.assertEqual(request.full_url, "http://localhost:11434/api/chat")
+        self.assertEqual(request.full_url, "https://llm.api.cloud.yandex.net/v1/chat/completions")
         self.assertEqual(request.get_method(), "POST")
-        payload = json.loads(request.data.decode("utf-8"))
-        self.assertEqual(payload["model"], "gemma3:1b")
-        self.assertEqual(payload["stream"], False)
-        self.assertEqual(payload["options"], {"temperature": 0.2, "num_predict": 128})
+        self.assertEqual(request.get_header("Authorization"), "Bearer test-api-key")
+        body = json.loads(request.data.decode("utf-8"))
+        self.assertEqual(body["model"], "gpt://b1gtestfolder/yandexgpt-lite/latest")
+        self.assertEqual(body["temperature"], 0.2)
+        self.assertEqual(body["max_tokens"], 128)
         self.assertEqual(
-            [m["content"] for m in payload["messages"]],
+            [m["content"] for m in body["messages"]],
             [self.service.system_prompt, "Привет", "Здравствуйте", "Вопрос"],
         )
         self.assertEqual(urlopen_mock.call_args.kwargs["timeout"], 30)
+
+    def test_reply_markdown_is_cleaned(self):
+        payload = chat_completion(
+            "**Ингредиенты:**\n* рис — 300 г\n# Приготовление\n`варите` 20 минут"
+        )
+        with mock.patch.dict(os.environ, self.env):
+            with mock.patch(
+                "model.urllib.request.urlopen",
+                return_value=fake_urlopen_response(payload),
+            ):
+                reply = self.service.chat("Вопрос")
+
+        self.assertEqual(
+            reply,
+            "Ингредиенты:\n— рис — 300 г\nПриготовление\nварите 20 минут",
+        )
+        self.assertNotIn("**", reply)
 
     def test_chat_rejects_empty_message(self):
         with mock.patch("model.urllib.request.urlopen") as urlopen_mock:
@@ -521,81 +579,138 @@ class ModelTestCase(unittest.TestCase):
         urlopen_mock.assert_not_called()
         self.assertIn("пустым", str(ctx.exception))
 
+    def test_missing_config_and_full_model_uri(self):
+        with mock.patch.dict(os.environ, {"YA_API_KEY": "", "YA_FOLDER_ID": "", "YA_MODEL": ""}):
+            self.assertFalse(self.service.is_available())
+            self.assertIn("YA_API_KEY", self.service.config_error)
+            with mock.patch("model.urllib.request.urlopen") as urlopen_mock:
+                with self.assertRaises(LLMServiceError) as ctx:
+                    self.service.chat("Привет")
+            urlopen_mock.assert_not_called()
+            self.assertIn("YA_API_KEY", str(ctx.exception))
+
+        with mock.patch.dict(
+            os.environ, {"YA_API_KEY": "key", "YA_FOLDER_ID": "", "YA_MODEL": "yandexgpt-lite"}
+        ):
+            self.assertFalse(self.service.is_available())
+            self.assertIn("YA_FOLDER_ID", self.service.config_error)
+
+        with mock.patch.dict(
+            os.environ,
+            {"YA_API_KEY": "key", "YA_FOLDER_ID": "", "YA_MODEL": "gpt://b1gother/yandexgpt/latest"},
+        ):
+            self.assertTrue(self.service.is_available())
+            self.assertEqual(self.service.model_uri, "gpt://b1gother/yandexgpt/latest")
+
     def test_chat_http_404_reports_missing_model(self):
-        with mock.patch.dict(os.environ, {"OLLAMA_MODEL": "missing-model"}):
+        with mock.patch.dict(os.environ, self.env):
             with mock.patch(
                 "model.urllib.request.urlopen",
-                side_effect=http_error(404, '{"error": "model not found"}'),
+                side_effect=http_error(404, '{"error": {"message": "model not found"}}'),
             ):
                 with self.assertRaises(LLMServiceError) as ctx:
                     self.service.chat("Привет")
         message = str(ctx.exception)
-        self.assertIn("missing-model", message)
-        self.assertIn("ollama pull missing-model", message)
+        self.assertIn("yandexgpt-lite", message)
+        self.assertIn("404", message)
+        self.assertIn("YA_FOLDER_ID", message)
 
     def test_chat_http_500_reports_error_detail(self):
-        with mock.patch(
-            "model.urllib.request.urlopen",
-            side_effect=http_error(500, '{"error": "internal failure"}'),
-        ):
-            with self.assertRaises(LLMServiceError) as ctx:
-                self.service.chat("Привет")
+        with mock.patch.dict(os.environ, self.env):
+            with mock.patch(
+                "model.urllib.request.urlopen",
+                side_effect=http_error(500, '{"error": {"message": "internal failure"}}'),
+            ):
+                with self.assertRaises(LLMServiceError) as ctx:
+                    self.service.chat("Привет")
         message = str(ctx.exception)
         self.assertIn("500", message)
+        self.assertIn("временно недоступен", message)
         self.assertIn("internal failure", message)
+
+    def test_chat_http_401_403_429_are_friendly(self):
+        cases = [
+            (401, '{"error": {"message": "invalid api key"}}', "401", "YA_API_KEY"),
+            (403, '{"error": {"message": "permission denied"}}', "403", "ai.languageModels.user"),
+            (429, '{"error": {"message": "rate limit"}}', "429", "лимит"),
+        ]
+        for code, body, expected_code, expected_text in cases:
+            with self.subTest(code=code):
+                with mock.patch.dict(os.environ, self.env):
+                    with mock.patch(
+                        "model.urllib.request.urlopen", side_effect=http_error(code, body)
+                    ):
+                        with self.assertRaises(LLMServiceError) as ctx:
+                            self.service.chat("Привет")
+                message = str(ctx.exception)
+                self.assertIn(expected_code, message)
+                self.assertIn(expected_text, message)
 
     def test_chat_connection_error(self):
         refused = urllib.error.URLError(ConnectionRefusedError("connection refused"))
-        with mock.patch.dict(os.environ, {"OLLAMA_URL": "http://127.0.0.1:9"}):
+        with mock.patch.dict(
+            os.environ,
+            {"YA_API_KEY": "key", "YA_FOLDER_ID": "b1gfolder", "YANDEX_API_BASE": "https://llm.api.cloud.yandex.net/v1"},
+        ):
             with mock.patch("model.urllib.request.urlopen", side_effect=refused):
                 with self.assertRaises(LLMServiceError) as ctx:
                     self.service.chat("Привет")
-                self.assertFalse(self.service.is_available())
         message = str(ctx.exception)
-        self.assertIn("Не удалось подключиться к Ollama", message)
-        self.assertIn("http://127.0.0.1:9", message)
+        self.assertIn("Не удалось подключиться к YandexGPT API", message)
+        self.assertIn("https://llm.api.cloud.yandex.net/v1", message)
 
     def test_chat_timeout_error(self):
-        with mock.patch("model.urllib.request.urlopen", side_effect=TimeoutError("timed out")):
-            with self.assertRaises(LLMServiceError) as ctx:
-                self.service.chat("Привет")
-        self.assertIn("Не удалось подключиться к Ollama", str(ctx.exception))
+        with mock.patch.dict(os.environ, self.env):
+            with mock.patch("model.urllib.request.urlopen", side_effect=TimeoutError("timed out")):
+                with self.assertRaises(LLMServiceError) as ctx:
+                    self.service.chat("Привет")
+        self.assertIn("Не удалось подключиться к YandexGPT API", str(ctx.exception))
 
-    def test_chat_empty_reply(self):
-        with mock.patch(
-            "model.urllib.request.urlopen",
-            return_value=fake_urlopen_response({"message": {"content": "   "}}),
-        ):
-            with self.assertRaises(LLMServiceError) as ctx:
-                self.service.chat("Привет")
+    def test_chat_empty_reply_and_finish_reason(self):
+        with mock.patch.dict(os.environ, self.env):
+            with mock.patch(
+                "model.urllib.request.urlopen",
+                return_value=fake_urlopen_response(chat_completion("   ")),
+            ):
+                with self.assertRaises(LLMServiceError) as ctx:
+                    self.service.chat("Привет")
         self.assertIn("пустой ответ", str(ctx.exception))
 
+        with mock.patch.dict(os.environ, self.env):
+            with mock.patch(
+                "model.urllib.request.urlopen",
+                return_value=fake_urlopen_response(chat_completion("", finish_reason="content_filter")),
+            ):
+                with self.assertRaises(LLMServiceError) as ctx:
+                    self.service.chat("Привет")
+        self.assertIn("content_filter", str(ctx.exception))
+
     def test_chat_invalid_json(self):
-        with mock.patch(
-            "model.urllib.request.urlopen", return_value=fake_urlopen_response(b"<html>oops</html>")
-        ):
-            with self.assertRaises(LLMServiceError) as ctx:
-                self.service.chat("Привет")
+        with mock.patch.dict(os.environ, self.env):
+            with mock.patch(
+                "model.urllib.request.urlopen", return_value=fake_urlopen_response(b"<html>oops</html>")
+            ):
+                with self.assertRaises(LLMServiceError) as ctx:
+                    self.service.chat("Привет")
         self.assertIn("некорректный ответ", str(ctx.exception))
 
     def test_chat_error_field_without_message(self):
-        with mock.patch(
-            "model.urllib.request.urlopen",
-            return_value=fake_urlopen_response({"error": "something went wrong"}),
-        ):
-            with self.assertRaises(LLMServiceError) as ctx:
-                self.service.chat("Привет")
+        with mock.patch.dict(os.environ, self.env):
+            with mock.patch(
+                "model.urllib.request.urlopen",
+                return_value=fake_urlopen_response({"error": "something went wrong"}),
+            ):
+                with self.assertRaises(LLMServiceError) as ctx:
+                    self.service.chat("Привет")
         self.assertIn("something went wrong", str(ctx.exception))
 
-    def test_is_available_and_list_models(self):
-        with mock.patch.object(
-            self.service, "_http_json", return_value={"models": [{"name": "gemma3:1b"}, {"model": "qwen:1b"}]}
+    def test_is_available_depends_only_on_config(self):
+        with mock.patch.dict(
+            os.environ, {"YA_API_KEY": "key", "YA_FOLDER_ID": "b1gfolder", "YA_MODEL": "yandexgpt-lite"}
         ):
-            self.assertTrue(self.service.is_available())
-            self.assertEqual(self.service.list_models(), ["gemma3:1b", "qwen:1b"])
-        with mock.patch.object(self.service, "_http_json", side_effect=OSError("down")):
-            self.assertFalse(self.service.is_available())
-            self.assertEqual(self.service.list_models(), [])
+            with mock.patch("model.urllib.request.urlopen") as urlopen_mock:
+                self.assertTrue(self.service.is_available())
+        urlopen_mock.assert_not_called()
 
     def test_chat_with_llm_appends_and_trims_history(self):
         history = []
@@ -624,7 +739,7 @@ class ModelTestCase(unittest.TestCase):
     def test_chat_with_llm_does_not_change_history_on_error(self):
         history = [{"role": "user", "content": "старое"}]
         with mock.patch.object(
-            model_module.llm_service, "chat", side_effect=LLMServiceError("Ollama недоступна")
+            model_module.llm_service, "chat", side_effect=LLMServiceError("YandexGPT недоступен")
         ):
             with self.assertRaises(LLMServiceError):
                 model_module.chat_with_llm("Вопрос", history)
@@ -660,10 +775,11 @@ class BotFactoryTestCase(unittest.TestCase):
         )
 
     def test_main_without_token_returns_config_error_code(self):
+        env = dict(os.environ)
+        env.pop("TELEGRAM_BOT_TOKEN", None)
         with mock.patch.object(bot_module, "setup_logging"), mock.patch.object(
             bot_module.dotenv, "load_dotenv"
-        ), mock.patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("TELEGRAM_BOT_TOKEN", None)
+        ), mock.patch.dict(os.environ, env, clear=True):
             with self.assertLogs("bot", level="ERROR") as logs:
                 code = bot_module.main()
         self.assertEqual(code, 2)

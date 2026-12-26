@@ -1,10 +1,17 @@
 # -*- coding: utf-8 -*-
-"""Flask-приложение «Flask LLM Chat»: чат с языковой моделью и историей в БД."""
+"""Flask-приложение «Шеф-повар»: чат с YandexGPT и историей в БД."""
 
 import logging
 import os
 
 from flask import Flask, jsonify, render_template, request
+
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"), override=False)
+except ImportError:  # python-dotenv не установлен — читаем переменные окружения как есть
+    pass
 
 from models import ChatHistory, LLMServiceError, chat_with_llm, db, llm_service
 
@@ -41,7 +48,7 @@ def create_app(test_config=None):
             chat_history=chat_history,
             llm_model=llm_service.model,
             llm_available=llm_service.is_available(),
-            ollama_url=llm_service.base_url,
+            llm_base_url=llm_service.base_url,
         )
 
     @app.route("/chat", methods=["POST"])
@@ -71,8 +78,22 @@ def create_app(test_config=None):
                 413,
             )
 
+        history_limit = llm_service.history_limit
+        history = []
+        if history_limit > 0:
+            previous = (
+                ChatHistory.query.order_by(ChatHistory.id.desc())
+                .limit(history_limit)
+                .all()
+            )
+            previous.reverse()
+            for entry in previous:
+                history.append({"role": "user", "content": entry.user_message})
+                history.append({"role": "assistant", "content": entry.llm_reply})
+            history = history[-history_limit:]
+
         try:
-            llm_reply = chat_with_llm(message)
+            llm_reply = chat_with_llm(message, history)
         except LLMServiceError as exc:
             logger.warning("Ошибка LLM: %s", exc)
             return jsonify({"error": str(exc)}), 502
@@ -108,14 +129,15 @@ def create_app(test_config=None):
 
     @app.route("/api/health")
     def api_health():
-        """Проверка состояния сервера и доступности Ollama."""
+        """Проверка состояния сервера и настроек доступа к YandexGPT."""
         available = llm_service.is_available()
         return jsonify(
             {
                 "ok": available,
-                "service": "flask-llm",
+                "service": "chef-web-chat",
                 "model": llm_service.model,
-                "ollama_url": llm_service.base_url,
+                "api_base": llm_service.base_url,
+                "error": llm_service.config_error,
             }
         )
 

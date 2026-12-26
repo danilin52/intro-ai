@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Обработчики команд и сообщений Telegram-бота."""
+"""Обработчики команд и сообщений Telegram-бота «ШефБот»."""
 
 import asyncio
 import html
@@ -30,8 +30,8 @@ TELEGRAM_MAX_MESSAGE_LENGTH = 4096
 
 DEFAULT_MAX_USER_MESSAGE_LENGTH = 4000
 
-SUGGESTION_TARIFFS = "Какие тарифы домашнего интернета есть?"
-SUGGESTION_GAMES = "Что подойдёт для игр?"
+SUGGESTION_DINNER = "Что приготовить на ужин из курицы?"
+SUGGESTION_DESSERT = "Дай рецепт шоколадного брауни"
 RESET_BUTTON_TEXT = "Сбросить диалог"
 
 BOT_COMMANDS = [
@@ -42,10 +42,11 @@ BOT_COMMANDS = [
 
 HELP_TEXT = (
     "ℹ️ <b>Как я работаю</b>\n\n"
-    "Я — консультант по тарифам домашнего интернета. Напишите вопрос текстом, "
-    "и я отвечу с помощью локальной языковой модели.\n\n"
+    "Я — Шеф, кулинарный помощник. Напишите, что приготовить, какие продукты есть "
+    "под рукой или какой рецепт нужен, — я отвечу с помощью облачной языковой "
+    "модели YandexGPT.\n\n"
     "Я помню последние сообщения диалога, поэтому можно уточнять: "
-    "«А какой из них дешевле?», «А для стримов что взять?».\n\n"
+    "«А если без сливок?», «Сколько это займёт времени?».\n\n"
     "Команды:\n"
     "/start — приветствие и клавиатура с готовыми вопросами\n"
     "/help — эта справка\n"
@@ -66,11 +67,11 @@ def main_keyboard():
     """Клавиатура с готовыми вопросами и кнопкой сброса диалога."""
     return ReplyKeyboardMarkup(
         keyboard=[
-            [KeyboardButton(SUGGESTION_TARIFFS)],
-            [KeyboardButton(SUGGESTION_GAMES), KeyboardButton(RESET_BUTTON_TEXT)],
+            [KeyboardButton(SUGGESTION_DINNER)],
+            [KeyboardButton(SUGGESTION_DESSERT), KeyboardButton(RESET_BUTTON_TEXT)],
         ],
         resize_keyboard=True,
-        input_field_placeholder="Задайте вопрос о тарифах…",
+        input_field_placeholder="Спросите о рецепте…",
     )
 
 
@@ -139,8 +140,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     name = html.escape((getattr(user, "first_name", "") or "друг").strip() or "друг")
     text = (
         f"Здравствуйте, <b>{name}</b>! 👋\n\n"
-        "Я — консультант по тарифам домашнего интернета. Отвечаю с помощью "
-        "локальной языковой модели и помню контекст последних сообщений.\n\n"
+        "Я — Шеф, кулинарный помощник. Подскажу, что приготовить, дам рецепт "
+        "и чем заменить продукты. Отвечаю с помощью облачной модели YandexGPT "
+        "и помню контекст последних сообщений.\n\n"
         "Выберите готовый вопрос на клавиатуре или напишите свой. "
         "Команды: /help — справка, /reset — начать диалог заново."
     )
@@ -194,7 +196,7 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     text = (message.text or "").strip()
     if not text:
-        await message.reply_text("Напишите вопрос текстом — например: «Какие тарифы есть?»")
+        await message.reply_text("Напишите вопрос текстом — например: «Что приготовить из курицы и риса?»")
         return
 
     limit = max_user_message_length()
@@ -256,7 +258,7 @@ async def unsupported(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         return
     await message.reply_text(
         "Я понимаю только текстовые сообщения 🙂 "
-        "Напишите вопрос словами, например: «Какой тариф подойдёт для игр?»"
+        "Напишите вопрос словами, например: «Что приготовить на ужин из курицы?»"
     )
 
 
@@ -278,17 +280,13 @@ async def post_init(application: Application) -> None:
         await application.bot.set_my_commands(BOT_COMMANDS)
     except Exception as exc:
         logger.warning("Не удалось установить меню команд: %s", exc)
-    try:
-        available = await asyncio.to_thread(llm_service.is_available)
-    except Exception:
-        available = False
-    if available:
-        logger.info("Ollama доступна: %s, модель %s", llm_service.base_url, llm_service.model)
+    if llm_service.is_available():
+        logger.info("YandexGPT настроен: модель %s (%s)", llm_service.model, llm_service.base_url)
     else:
         logger.warning(
-            "Ollama недоступна по адресу %s — бот запустится, но на вопросы будет "
-            "отвечать сообщением об ошибке, пока Ollama не будет запущена",
-            llm_service.base_url,
+            "YandexGPT не настроен: %s Бот запустится, но на вопросы будет отвечать "
+            "сообщением об ошибке, пока ключи не будут указаны в .env",
+            llm_service.config_error,
         )
 
 
